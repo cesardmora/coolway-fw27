@@ -1,0 +1,44 @@
+name: Build pure Rust desktop and Excel for Catalina Intel
+on:
+  push:
+    paths:
+      - '.github/workflows/build-pure-rust.yml'
+      - 'rust-gui/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '10.15'
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Rust UI and Rust XLSX
+        working-directory: rust-gui
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal --target x86_64-apple-darwin
+          cargo +1.85.1 build --release --target x86_64-apple-darwin
+          cp target/x86_64-apple-darwin/release/coolway-native coolway-native
+          ./coolway-native --self-test | tee SELF_TEST.txt
+          grep -q '^PASS Rust' SELF_TEST.txt
+          file coolway-native
+          otool -l coolway-native | grep -A 6 -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX'
+          otool -L coolway-native
+          shasum -a 256 coolway-native > SHA256.txt
+          rustc +1.85.1 --version --verbose > RUST_VERSION.txt
+          otool -l coolway-native > MACHO_LOAD_COMMANDS.txt
+          otool -L coolway-native > DYNAMIC_LIBS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coolway-pure-rust-catalina-intel
+          path: |
+            rust-gui/coolway-native
+            rust-gui/SHA256.txt
+            rust-gui/RUST_VERSION.txt
+            rust-gui/MACHO_LOAD_COMMANDS.txt
+            rust-gui/DYNAMIC_LIBS.txt
+            rust-gui/SELF_TEST.txt
+            rust-gui/Cargo.lock
