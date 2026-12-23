@@ -15,6 +15,11 @@ jobs:
       CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
     steps:
       - uses: actions/checkout@v5
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-mesa
       - name: Compile exact source
         shell: pwsh
         run: |
@@ -24,19 +29,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.85.1 build --release --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          update: true
-          install: mingw-w64-x86_64-mesa
       - name: Open and close the real native window using software OpenGL
         shell: msys2 {0}
         run: |
           cd rust-gui-v3
           exe=target/x86_64-pc-windows-msvc/release
-          cp /mingw64/bin/opengl32.dll /mingw64/bin/libgallium_wgl.dll "$exe/"
+          cp /ucrt64/bin/opengl32.dll /ucrt64/bin/libgallium_wgl.dll "$exe/"
           export GALLIUM_DRIVER=llvmpipe
           export LIBGL_ALWAYS_SOFTWARE=true
-          export PATH="/mingw64/bin:$PATH"
+          export PATH="/ucrt64/bin:$PATH"
           "$exe/coolway-native.exe" --smoke-gui
           echo "PASS native graphical window launch on Windows with Mesa software OpenGL"
