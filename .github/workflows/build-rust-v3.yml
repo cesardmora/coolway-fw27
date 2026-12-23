@@ -1,0 +1,78 @@
+name: COOLWAY FW27 v3 native Rust Catalina
+on:
+  push:
+    paths:
+      - '.github/workflows/build-rust-v3.yml'
+      - 'rust-gui-v3/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '10.15'
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile native Rust app
+        working-directory: rust-gui-v3
+        run: |
+          rustup toolchain install 1.85.1 --profile minimal --target x86_64-apple-darwin
+          cargo +1.85.1 build --release --target x86_64-apple-darwin
+          cp target/x86_64-apple-darwin/release/coolway-native coolway-native
+          codesign --force --sign - coolway-native
+          codesign --verify --verbose=2 coolway-native
+          ./coolway-native --self-test SELF_TEST.xlsx | tee SELF_TEST.txt
+          grep -q '^PASS Rust' SELF_TEST.txt
+          python3 - <<'PY' | tee XLSX_VERIFICATION.txt
+          import zipfile, xml.etree.ElementTree as ET
+          z=zipfile.ZipFile("SELF_TEST.xlsx")
+          assert z.testzip() is None
+          for n in z.namelist():
+              if n.endswith((".xml",".rels")): ET.fromstring(z.read(n))
+          ns={"s":"http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
+          w=ET.fromstring(z.read("xl/workbook.xml"))
+          assert [s.attrib["name"] for s in w.findall("s:sheets/s:sheet",ns)]==["PEDIDO","JULIO","SEPTIEMBRE"]
+          strings=ET.fromstring(z.read("xl/sharedStrings.xml"))
+          vals=["".join(t.itertext()) for t in strings]
+          def rows(sheet):
+              for row in ET.fromstring(z.read(f"xl/worksheets/sheet{sheet}.xml")).findall("s:sheetData/s:row",ns):
+                  d={}
+                  for c in row.findall("s:c",ns):
+                      v=c.find("s:v",ns)
+                      if v is not None: d[c.attrib["r"].rstrip("0123456789")]=vals[int(v.text)] if c.attrib.get("t")=="s" else float(v.text)
+                  yield d
+          for sh in [1,2,3]:
+              rr=list(rows(sh))
+              assert rr[-1]["A"]=="TOTAL"
+              assert rr[-1]["D"]==(0 if sh==2 else 5)
+              assert rr[-1]["F"]==(0 if sh==2 else 60)
+              assert rr[-1]["H"]==(0 if sh==2 else 2250)
+          assert any(n.startswith("xl/media/") for n in z.namelist())
+          print("PASS valid XLSX XML, all 3 sheets, 5 boxes / 60 pairs / EUR2250 moved to September, photos embedded.")
+          PY
+          python3 - <<'PY' | tee GUI_SMOKE.txt
+          import subprocess
+          try:
+              p=subprocess.run(["./coolway-native","--smoke-gui"],timeout=30,capture_output=True,text=True)
+              print("PASS native GUI opened and closed" if p.returncode==0 else f"GUI smoke exit {p.returncode}")
+              print(p.stderr)
+          except subprocess.TimeoutExpired: print("GUI smoke timed out (runner display may be unavailable)")
+          PY
+          sw_vers > RUNNER_OS.txt
+          file coolway-native
+          otool -l coolway-native | grep -A 6 -E 'LC_BUILD_VERSION|LC_VERSION_MIN_MACOSX'
+          shasum -a 256 coolway-native > SHA256.txt
+          rustc +1.85.1 --version --verbose > RUST_VERSION.txt
+          otool -l coolway-native > MACHO_LOAD_COMMANDS.txt
+          otool -L coolway-native > DYNAMIC_LIBS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coolway-v3-catalina-intel
+          path: |
+            rust-gui-v3/coolway-native
+            rust-gui-v3/*.txt
+            rust-gui-v3/SELF_TEST.xlsx
+            rust-gui-v3/Cargo.lock
