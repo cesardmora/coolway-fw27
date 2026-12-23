@@ -14,15 +14,16 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: '10.15'
       RUSTFLAGS: '-D warnings'
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compile for Catalina Intel and test
         shell: bash
         run: |
           cp rust-gui-final/main.rs rust-gui-v3/src/main.rs
           cd rust-gui-v3
           rustup toolchain install 1.85.1 --profile minimal --target x86_64-apple-darwin
-          cargo +1.85.1 build --locked --release --target x86_64-apple-darwin
+          cargo +1.85.1 build --release --target x86_64-apple-darwin
           target/x86_64-apple-darwin/release/coolway-native --self-test test.xlsx
           target/x86_64-apple-darwin/release/coolway-native --ui-test
           python3 -c 'import zipfile; z=zipfile.ZipFile("test.xlsx"); assert z.testzip() is None; assert any(x.startswith("xl/media/") for x in z.namelist()); print("PASS Excel package with images")'
@@ -33,8 +34,9 @@ jobs:
     timeout-minutes: 30
     env:
       RUSTFLAGS: '-D warnings'
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Compile Windows x64 and test
         shell: pwsh
         run: |
@@ -42,7 +44,7 @@ jobs:
           Set-Location rust-gui-v3
           rustup toolchain install 1.85.1 --profile minimal --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo +1.85.1 build --locked --release --target x86_64-pc-windows-msvc
+          cargo +1.85.1 build --release --target x86_64-pc-windows-msvc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & target/x86_64-pc-windows-msvc/release/coolway-native.exe --self-test test.xlsx
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
