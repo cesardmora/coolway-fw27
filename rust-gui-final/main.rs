@@ -849,9 +849,21 @@ fn ui_test()->Result<()>{
     c.colors[0].photo="qa.png".into();
     let ctx=egui::Context::default();let mut app=App::new(root.clone(),c,&ctx);app.o=Order::default();app.qa=Some(UiQa::default());
     fn frame(a:&mut App,ctx:&egui::Context,width:f32,trigger:&str){
-        let q=a.qa.as_mut().unwrap();q.trigger=trigger.into();q.fired=false;q.tiles.clear();
-        let _=ctx.run(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(width,1350.))),..Default::default()},|ctx|a.render(ctx));
-        if !trigger.is_empty(){assert!(a.qa.as_ref().unwrap().fired,"Botón no activado: {trigger}");println!("PASS button: {trigger}");}
+        // Una ventana nueva de egui puede tener un primer fotograma invisible
+        // para medir su contenido. Dejar que se asiente antes de activar el botón.
+        for _ in 0..3{
+            let q=a.qa.as_mut().unwrap();q.trigger.clear();q.fired=false;q.tiles.clear();
+            let _=ctx.run(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(width,1350.))),..Default::default()},|ctx|a.render(ctx));
+        }
+        if !trigger.is_empty(){
+            for _ in 0..5{
+                let q=a.qa.as_mut().unwrap();q.trigger=trigger.into();q.fired=false;q.tiles.clear();
+                let _=ctx.run(egui::RawInput{screen_rect:Some(egui::Rect::from_min_size(egui::Pos2::ZERO,egui::vec2(width,1350.))),..Default::default()},|ctx|a.render(ctx));
+                if a.qa.as_ref().unwrap().fired{break;}
+            }
+            assert!(a.qa.as_ref().unwrap().fired,"Botón no activado: {trigger}; estado: {}",a.notice);
+            println!("PASS button: {trigger}");
+        }
     }
     macro_rules! click{($id:expr)=>{frame(&mut app,&ctx,1760.,$id)}}
     click!("Catálogo");assert!(app.page==Page::Catalog);
