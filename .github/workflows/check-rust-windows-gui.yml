@@ -1,0 +1,42 @@
+name: Verify Windows native graphical launch
+on:
+  push:
+    paths:
+      - '.github/workflows/check-rust-windows-gui.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows-native-gui:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: '-D warnings'
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compile exact source
+        shell: pwsh
+        run: |
+          Copy-Item rust-gui-final/main.rs rust-gui-v3/src/main.rs -Force
+          Set-Location rust-gui-v3
+          rustup toolchain install 1.85.1 --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.85.1 build --release --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-mesa
+      - name: Open and close the real native window using software OpenGL
+        shell: msys2 {0}
+        run: |
+          cd rust-gui-v3
+          exe=target/x86_64-pc-windows-msvc/release
+          cp /mingw64/bin/opengl32.dll /mingw64/bin/libgallium_wgl.dll "$exe/"
+          export GALLIUM_DRIVER=llvmpipe
+          export LIBGL_ALWAYS_SOFTWARE=true
+          export PATH="/mingw64/bin:$PATH"
+          "$exe/coolway-native.exe" --smoke-gui
+          echo "PASS native graphical window launch on Windows with Mesa software OpenGL"
