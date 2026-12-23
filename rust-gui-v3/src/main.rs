@@ -219,9 +219,18 @@ impl App{
     }
     fn summary(&self,ui:&mut egui::Ui,month:Option<&str>){
         let t=totals(&self.c,&self.o,month);
-        ui.horizontal_wrapped(|ui|{for(label,value)in[("CAJAS",t.boxes.to_string()),("PARES",t.pairs.to_string()),("IMPORTE NETO",money(t.cents))]{
-           egui::Frame::group(ui.style()).fill(SAGE).show(ui,|ui|{ui.set_min_width(150.);ui.label(RichText::new(label).small());ui.label(RichText::new(value).size(24.).strong().color(GREEN));});
+        let width=(ui.available_width()-24.)/3.;
+        ui.horizontal(|ui|{for(label,value)in[("Cajas",t.boxes.to_string()),("Pares",t.pairs.to_string()),("Importe neto",money(t.cents))]{
+           egui::Frame::none().fill(SAGE).rounding(egui::Rounding::same(10.)).inner_margin(egui::Margin::same(16.)).show(ui,|ui|{
+              ui.set_width((width-32.).max(95.));ui.label(RichText::new(label).size(12.).color(GREEN));ui.label(RichText::new(value).size(28.).strong().color(GREEN));
+           });
         }});
+    }
+    fn actions(&mut self,ui:&mut egui::Ui){
+        if ui.button("Guardar copia").clicked(){self.backup()}
+        if ui.button("Abrir copia").clicked(){self.restore()}
+        if ui.add(egui::Button::new(RichText::new("Borrar pedido").color(Color32::from_rgb(167,53,44))).fill(Color32::from_rgb(248,234,230))).clicked(){self.clear=true}
+        if ui.add(egui::Button::new(RichText::new("Exportar Excel").color(Color32::WHITE).strong()).fill(GREEN)).clicked(){self.export()}
     }
     fn export(&mut self){
         let name=format!("COOLWAY_FW27_{}.xlsx",if self.o.shop.trim().is_empty(){"PEDIDO".to_owned()}else{self.o.shop.chars().map(|c|if c.is_alphanumeric(){c}else{'_'}).collect()});
@@ -254,32 +263,56 @@ impl App{
         for (p,m) in moves{match move_line(&mut self.o,&p,&m){Ok(())=>self.dirty=true,Err(e)=>self.notice=e}}
     }
     fn order_ui(&mut self,ui:&mut egui::Ui){
-        ui.label(RichText::new("Nuevo pedido").size(30.).strong().color(GREEN));
-        Self::card(ui).show(ui,|ui|{
-        ui.horizontal_wrapped(|ui|{ui.label("Cliente / tienda");self.dirty|=ui.text_edit_singleline(&mut self.o.shop).changed();ui.label("Agente");self.dirty|=ui.text_edit_singleline(&mut self.o.agent).changed();});
-        ui.separator();
-        let choices=self.c.models.clone();let old=self.model.clone();
         ui.horizontal_wrapped(|ui|{
-            Self::combo(ui,"model","MODELO",&mut self.model,&choices);
-            if self.model!=old{self.fix();self.sync_month();}
-            let colors=self.colors();let old=self.color.clone();
-            Self::combo(ui,"color","COLOR",&mut self.color,&colors);if self.color!=old{self.fix();self.sync_month();}
-            let packs=self.packs();Self::combo(ui,"pack","SURTIDO",&mut self.pack,&packs);
-            Self::combo(ui,"order_month","ENTREGA",&mut self.order_month,&months());
-            ui.vertical(|ui|{ui.label("CAJAS");ui.add(egui::DragValue::new(&mut self.quantity).clamp_range(1..=999999));});
-            if ui.add(egui::Button::new(RichText::new("Añadir al pedido").color(Color32::WHITE)).fill(GREEN)).clicked(){
-                if let Some(p)=self.current(){match add(&mut self.o,&p,self.quantity){Ok(())=>{self.dirty=true;self.quantity=1;},Err(e)=>self.notice=e}}
-            }
+            ui.vertical(|ui|{ui.label(RichText::new("Nuevo pedido").size(31.).strong().color(GREEN));ui.label(RichText::new("COOLWAY · Colección otoño/invierno 2027").color(Color32::DARK_GRAY));});
+            self.actions(ui);
         });
-        if let Some(p)=self.current(){let [pr,pv]=price(&self.o,&p);ui.horizontal(|ui|{
-           self.image(ui,&p.model,&p.color,210.,128.);ui.vertical(|ui|{
-             ui.label(RichText::new(format!("{} · {}",p.model,p.color)).strong().size(22.));
-             ui.label(format!("{} pares por caja · {} · PVPR {}",p.pairs,money(pr),money(pv)));
-             ui.label(format!("{} · {}",p.sheet,p.reference));
-             ui.label(RichText::new(format!("{} pares · {}",p.pairs as u64*self.quantity as u64,money(p.pairs as i64*self.quantity as i64*pr))).color(GREEN).strong());
-           });
-        });}
-        });self.summary(ui,None);Self::card(ui).show(ui,|ui|{ui.heading(format!("Líneas del pedido ({})",self.o.lines.len()));self.order_table(ui,None,true);});
+        Self::card(ui).show(ui,|ui|{
+            let w=(ui.available_width()-12.)/2.;
+            ui.horizontal(|ui|{
+                ui.vertical(|ui|{ui.label("Cliente / tienda");self.dirty|=ui.add(egui::TextEdit::singleline(&mut self.o.shop).desired_width(w-12.).hint_text("Nombre del cliente")).changed();});
+                ui.vertical(|ui|{ui.label("Agente");self.dirty|=ui.add(egui::TextEdit::singleline(&mut self.o.agent).desired_width(w-12.).hint_text("Nombre del agente")).changed();});
+            });
+        });
+        Self::card(ui).show(ui,|ui|{
+            let preview=self.current();
+            ui.horizontal_top(|ui|{
+                ui.vertical(|ui|{
+                    egui::Frame::none().fill(Color32::from_rgb(242,244,239)).rounding(egui::Rounding::same(8.)).inner_margin(egui::Margin::same(6.)).show(ui,|ui|{
+                        ui.set_min_size(egui::vec2(210.,160.));ui.vertical_centered(|ui|{
+                            if let Some(p)=&preview{self.image(ui,&p.model,&p.color,205.,150.)}else{ui.label("Sin imagen");}
+                        });
+                    });
+                    if let Some(p)=&preview{ui.label(RichText::new(format!("{} · {}",p.model,p.color)).strong());}
+                });
+                ui.vertical(|ui|{
+                    ui.label(RichText::new("Añadir calzado").size(20.).strong().color(GREEN));
+                    let choices=self.c.models.clone();let old=self.model.clone();
+                    ui.horizontal_wrapped(|ui|{
+                        Self::combo(ui,"model","Modelo",&mut self.model,&choices);
+                        if self.model!=old{self.fix();self.sync_month();}
+                        let colors=self.colors();let old=self.color.clone();
+                        Self::combo(ui,"color","Color",&mut self.color,&colors);if self.color!=old{self.fix();self.sync_month();}
+                        let packs=self.packs();Self::combo(ui,"pack","Surtido",&mut self.pack,&packs);
+                        Self::combo(ui,"order_month","Entrega",&mut self.order_month,&months());
+                        ui.vertical(|ui|{ui.label("Cajas");ui.add(egui::DragValue::new(&mut self.quantity).clamp_range(1..=999999));});
+                        if ui.add_enabled(self.current().is_some(),egui::Button::new(RichText::new("+ Añadir").color(Color32::WHITE).strong()).fill(GREEN)).clicked(){
+                            if let Some(p)=self.current(){match add(&mut self.o,&p,self.quantity){Ok(())=>{self.dirty=true;self.quantity=1;},Err(e)=>self.notice=e}}
+                        }
+                    });
+                    if let Some(p)=self.current(){let [pr,pv]=price(&self.o,&p);
+                        ui.horizontal_wrapped(|ui|{for(label,value)in[("Pares/caja",p.pairs.to_string()),("Precio",money(pr)),("PVPR",money(pv)),("Entrega",p.sheet.clone()),("Referencia",p.reference.clone())]{
+                            egui::Frame::none().fill(CREAM).rounding(egui::Rounding::same(8.)).inner_margin(egui::Margin::same(10.)).show(ui,|ui|{
+                                ui.set_min_width(90.);ui.label(RichText::new(label).size(11.).color(Color32::DARK_GRAY));ui.label(RichText::new(value).size(16.).strong().color(GREEN));
+                            });
+                        }});
+                        ui.label(RichText::new(format!("{} pares · {}",p.pairs as u64*self.quantity as u64,money(p.pairs as i64*self.quantity as i64*pr))).color(GREEN).strong());
+                    }
+                });
+            });
+        });
+        self.summary(ui,None);
+        Self::card(ui).show(ui,|ui|{ui.heading(format!("Líneas del pedido ({})",self.o.lines.len()));self.order_table(ui,None,true);});
     }
     fn catalog_ui(&mut self,ui:&mut egui::Ui){
         ui.heading("Catálogo FW27");
@@ -367,28 +400,24 @@ impl eframe::App for App{
    egui::TopBottomPanel::top("header").frame(egui::Frame::none().fill(GREEN).inner_margin(egui::Margin::symmetric(20.,13.))).show(ctx,|ui|{
       ui.horizontal_wrapped(|ui|{
         ui.label(RichText::new("COOLWAY").size(30.).strong().color(Color32::WHITE));ui.label(RichText::new("FW27  /  Sistema de pedidos").color(SAGE).size(15.));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{
-            if ui.add(egui::Button::new(RichText::new("Exportar Excel").color(GREEN).strong()).fill(SAGE)).clicked(){self.export()}
-            if ui.button("Guardar copia").clicked(){self.backup()}if ui.button("Abrir copia").clicked(){self.restore()}
-            if ui.button("Borrar pedido").clicked(){self.clear=true}
-        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{ui.label(RichText::new("Escritorio · v3.0").color(SAGE).size(12.));});
       });
    });
    egui::TopBottomPanel::top("nav").frame(egui::Frame::none().fill(Color32::WHITE).inner_margin(egui::Margin::symmetric(20.,9.))).show(ctx,|ui|{
       ui.horizontal_wrapped(|ui|{
         for (name,target,active) in [("Pedido",Page::Order,self.page==Page::Order),("Catálogo",Page::Catalog,self.page==Page::Catalog),("Entregas",Page::July,matches!(self.page,Page::July|Page::September)),("Datos maestros",Page::Models,matches!(self.page,Page::Models|Page::Tariffs|Page::Packs|Page::References))]{
-           if ui.add(egui::Button::new(RichText::new(name).strong().color(if active{Color32::WHITE}else{GREEN})).fill(if active{GREEN}else{CREAM})).clicked(){self.page=target;}
+           if ui.add(egui::Button::new(RichText::new(name).size(16.).strong().color(GREEN)).fill(if active{SAGE}else{Color32::WHITE})).clicked(){self.page=target;}
         }
       });
       if matches!(self.page,Page::July|Page::September){ui.horizontal(|ui|{ui.selectable_value(&mut self.page,Page::July,"Julio");ui.selectable_value(&mut self.page,Page::September,"Septiembre");});}
       if matches!(self.page,Page::Models|Page::Tariffs|Page::Packs|Page::References){ui.horizontal(|ui|{for (p,n) in [(Page::Models,"Modelos y colores"),(Page::Tariffs,"Tarifas"),(Page::Packs,"Surtidos"),(Page::References,"Referencias")]{ui.selectable_value(&mut self.page,p,n);}});}
    });
    egui::TopBottomPanel::bottom("status").show(ctx,|ui|{ui.horizontal(|ui|{ui.small("Motor y gráficos Rust · Datos locales");ui.separator();ui.small(&self.notice);});});
-   egui::CentralPanel::default().show(ctx,|ui|{
+   egui::CentralPanel::default().frame(egui::Frame::none().fill(CREAM).inner_margin(egui::Margin::same(22.))).show(ctx,|ui|{
       egui::ScrollArea::vertical().id_source("main_scroll").show(ui,|ui|{
        match self.page{
         Page::Order=>self.order_ui(ui),Page::Catalog=>self.catalog_ui(ui),
-        Page::July|Page::September=>{let m=if self.page==Page::July{"JULIO"}else{"SEPTIEMBRE"};ui.heading(format!("Entrega {m}"));self.summary(ui,Some(m));ui.separator();self.order_table(ui,Some(m),false)},
+        Page::July|Page::September=>{let m=if self.page==Page::July{"JULIO"}else{"SEPTIEMBRE"};ui.horizontal(|ui|{ui.heading(format!("Entrega {m}"));if ui.button("Exportar Excel").clicked(){self.export()}});self.summary(ui,Some(m));ui.separator();self.order_table(ui,Some(m),false)},
         Page::Tariffs=>self.tariffs_ui(ui),
         Page::Models=>self.models_ui(ui),Page::Packs=>self.packs_ui(ui),
         Page::References=>{ui.heading("Referencias base");egui::Grid::new("refs").striped(true).show(ui,|ui|{for s in ["Modelo","Color","Tipo","Referencia","Entrega"]{ui.strong(s);}ui.end_row();for (m,c,t,r,d) in &self.c.refs{ui.label(m);ui.label(c);ui.label(t);ui.label(r);ui.label(d);ui.end_row();}});}
