@@ -1,0 +1,33 @@
+name: Verify COOLWAY Rust redesign
+on:
+  push:
+    paths:
+      - '.github/workflows/check-rust-design.yml'
+      - 'rust-gui-design/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '10.15'
+      CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS: fallback
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile edited native design and test
+        run: |
+          cp rust-gui-design/main.rs rust-gui-v3/src/main.rs
+          cd rust-gui-v3
+          rustup toolchain install 1.85.1 --profile minimal --target x86_64-apple-darwin
+          cargo +1.85.1 build --release --target x86_64-apple-darwin
+          target/x86_64-apple-darwin/release/coolway-native --self-test test.xlsx
+          python3 - <<'PY'
+          import zipfile
+          with zipfile.ZipFile("test.xlsx") as z:
+              assert z.testzip() is None
+              assert any(x.startswith("xl/media/") for x in z.namelist())
+          print("PASS Excel package with images")
+          PY
+          target/x86_64-apple-darwin/release/coolway-native --smoke-gui
