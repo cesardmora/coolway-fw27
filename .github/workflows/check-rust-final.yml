@@ -1,0 +1,54 @@
+name: Verify COOLWAY final Rust native
+on:
+  push:
+    paths:
+      - '.github/workflows/check-rust-final.yml'
+      - 'rust-gui-final/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    env:
+      MACOSX_DEPLOYMENT_TARGET: '10.15'
+      RUSTFLAGS: '-D warnings'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile for Catalina Intel and test
+        shell: bash
+        run: |
+          cp rust-gui-final/main.rs rust-gui-v3/src/main.rs
+          cd rust-gui-v3
+          rustup toolchain install 1.85.1 --profile minimal --target x86_64-apple-darwin
+          cargo +1.85.1 build --locked --release --target x86_64-apple-darwin
+          target/x86_64-apple-darwin/release/coolway-native --self-test test.xlsx
+          target/x86_64-apple-darwin/release/coolway-native --ui-test
+          python3 -c 'import zipfile; z=zipfile.ZipFile("test.xlsx"); assert z.testzip() is None; assert any(x.startswith("xl/media/") for x in z.namelist()); print("PASS Excel package with images")'
+          target/x86_64-apple-darwin/release/coolway-native --smoke-gui
+          vtool -show-build target/x86_64-apple-darwin/release/coolway-native
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      RUSTFLAGS: '-D warnings'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Windows x64 and test
+        shell: pwsh
+        run: |
+          Copy-Item rust-gui-final/main.rs rust-gui-v3/src/main.rs -Force
+          Set-Location rust-gui-v3
+          rustup toolchain install 1.85.1 --profile minimal --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.85.1 build --locked --release --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & target/x86_64-pc-windows-msvc/release/coolway-native.exe --self-test test.xlsx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & target/x86_64-pc-windows-msvc/release/coolway-native.exe --ui-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -c 'import zipfile; z=zipfile.ZipFile("test.xlsx"); assert z.testzip() is None; assert any(x.startswith("xl/media/") for x in z.namelist()); print("PASS Excel package with images")'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & target/x86_64-pc-windows-msvc/release/coolway-native.exe --smoke-gui
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
