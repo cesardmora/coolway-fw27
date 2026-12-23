@@ -267,12 +267,6 @@ impl App{
             ui.image((tex.id(),tex.size_vec2()*ratio));
         }else{ui.label("Sin imagen");}
     }
-    fn combo(ui:&mut egui::Ui,id:&str,label:&str,value:&mut String,choices:&[String]){
-        ui.vertical(|ui|{ui.label(RichText::new(label).small().color(Color32::DARK_GRAY));
-            egui::ComboBox::from_id_source(id).width(138.).selected_text(value.as_str()).show_ui(ui,|ui|{
-              for s in choices{ui.selectable_value(value,s.clone(),s);}
-            });});
-    }
     // Componentes visuales del diseño original, sin HTML ni JavaScript.
     fn label_field(ui:&mut egui::Ui,label:&str){ui.label(RichText::new(label).size(12.).color(MUTED).strong());}
     fn field_combo(ui:&mut egui::Ui,id:&str,label:&str,value:&mut String,choices:&[String],w:f32){
